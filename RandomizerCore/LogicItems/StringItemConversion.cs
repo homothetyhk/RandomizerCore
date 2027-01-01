@@ -61,6 +61,36 @@ namespace RandomizerCore.LogicItems
             }
         }
 
+        public static string BuildProgressiveItemString(string countTermName, IReadOnlyList<string> itemNames) =>
+            BuildProgressiveItemExpression(countTermName, itemNames).Print();
+
+        public static Expression<ItemExpressionType> BuildProgressiveItemExpression(string countTermName, IReadOnlyList<string> itemNames)
+        {
+            if (string.IsNullOrWhiteSpace(countTermName))
+                throw new ArgumentException("Count term name must be non-empty.", nameof(countTermName));
+            if (itemNames is null)
+                throw new ArgumentNullException(nameof(itemNames));
+            if (itemNames.Count == 0)
+                throw new ArgumentException("Item names must contain at least one entry.", nameof(itemNames));
+
+            OperatorToken conditional = eb.Op(ItemOperatorProvider.Conditional);
+            OperatorToken reference = eb.Op(ItemOperatorProvider.Reference);
+            List<Expression<ItemExpressionType>> parts = new(itemNames.Count + 1);
+            for (int i = 0; i < itemNames.Count; i++)
+            {
+                string itemName = itemNames[i];
+                if (string.IsNullOrWhiteSpace(itemName))
+                    throw new ArgumentException($"Item name at index {i} must be non-empty.", nameof(itemNames));
+
+                parts.Add(eb.ApplyInfixOperator(
+                    eb.StringAtom($"{countTermName}={i}"),
+                    conditional,
+                    eb.ApplyPrefixOperator(reference, eb.NameAtom(itemName))));
+            }
+            parts.Add(eb.ApplyPostfixOperator(eb.NameAtom(countTermName), eb.Op(ItemOperatorProvider.Increment)));
+            return eb.ApplyInfixOperatorLeftAssoc(parts, eb.Op(ItemOperatorProvider.Chaining));
+        }
+
         public static bool TryConvertToItemExpression(LogicItem item, out Expression<ItemExpressionType> expr)
         {
             switch (item)
